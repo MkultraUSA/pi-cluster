@@ -32,13 +32,20 @@ spec:
     - {port: 80, targetPort: 6080, name: novnc}
 ---
 # PostgreSQL (accounts + connection records; wipes policy: nothing here is precious)
+# 2026-11-29: move the gateway DB off cluster4 NFS (the Nov 25-29 outage left the old
+# nfs PVC unmountable and the gateway down). New local-path PVC named guac-pg-local
+# (renamed because a bound PVC cannot change storage class), provisioned on cluster3
+# where the pg pod already runs. Old NFS PVC guac-pg is kept (prune=false) for rollback.
+# DATA: schema reloads itself on an empty DB (db-load init); accounts + connections are
+# re-created by hand, or restored from the last offsite dump
+# guacamole_db-20261125-1030.sql.gz (6 KB, 2026-11-25, on srv1611290.hstgr.cloud).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: guac-pg
+  name: guac-pg-local
   namespace: desktop-gate
 spec:
-  storageClassName: nfs
+  storageClassName: local-path
   accessModes: ["ReadWriteOnce"]
   resources:
     requests:
@@ -81,7 +88,7 @@ spec:
             limits: {memory: 512Mi}
       volumes:
         - name: data
-          persistentVolumeClaim: {claimName: guac-pg}
+          persistentVolumeClaim: {claimName: guac-pg-local}
 ---
 # guacd — passive proxy, in-namespace only (LAN-isolated by design)
 apiVersion: v1

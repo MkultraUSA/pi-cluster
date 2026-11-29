@@ -3,13 +3,19 @@ kind: Namespace
 metadata:
   name: home-assistant
 ---
+# 2026-11-29: move HA config off cluster4 NFS. The bbpool USB rig went down Nov 25 and
+# froze every NFS-backed PVC. New local-path PVC, provisioned on cluster5 where the
+# hostNetwork pod already runs. Old NFS PVC ha-config is kept (prune=false) for rollback:
+# revert this commit and ArgoCD selfHeal re-binds it. DATA: /config is precious
+# (automations, integrations, devices) — copy it from the old PVC at cutover while
+# cluster4 NFS is readable again; starting empty means re-onboarding Home Assistant.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: ha-config
+  name: ha-config-local
   namespace: home-assistant
 spec:
-  storageClassName: nfs
+  storageClassName: local-path
   accessModes: ["ReadWriteOnce"]
   resources:
     requests:
@@ -60,7 +66,7 @@ spec:
             - {name: dbus, mountPath: /run/dbus, readOnly: true}
       volumes:
         - name: config
-          persistentVolumeClaim: {claimName: ha-config}
+          persistentVolumeClaim: {claimName: ha-config-local}
         - name: dbus
           hostPath: {path: /run/dbus, type: Directory}
 ---

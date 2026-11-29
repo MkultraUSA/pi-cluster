@@ -2,14 +2,20 @@
 # Daily dump to the backups PVC, then pushed offsite to the Hostinger VPS.
 # Restores: see the runbook - a backup has only proven its worth once a
 # restore has been rehearsed with it.
+# 2026-11-29: move the dump staging PVC off cluster4 NFS (the Nov 25-29 outage failed
+# every nightly backup job). Renamed pg-backups-local — a bound PVC cannot change
+# storage class. local-path is RWO, fine for this single-writer CronJob; it binds on the
+# node where the backup pod first runs. Old NFS PVC pg-backups kept (prune=false) for
+# rollback. DATA: staging only — every completed dump was also pushed offsite, so
+# nothing is lost.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: pg-backups
+  name: pg-backups-local
   namespace: desktop-gate
 spec:
-  storageClassName: nfs
-  accessModes: ["ReadWriteMany"]
+  storageClassName: local-path
+  accessModes: ["ReadWriteOnce"]
   resources:
     requests:
       storage: 1Gi
@@ -40,7 +46,7 @@ spec:
                 - {name: offsite-key, mountPath: /offsite-key, readOnly: true}
           volumes:
             - name: backups
-              persistentVolumeClaim: {claimName: pg-backups}
+              persistentVolumeClaim: {claimName: pg-backups-local}
             - name: pg-auth
               secret: {secretName: gate-auth}
             - name: offsite-key
