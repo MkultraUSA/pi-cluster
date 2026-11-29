@@ -20,13 +20,17 @@ data:
     log_type warning
     log_type notice
 ---
+# 2026-11-28: cluster4 NFS (bbpool USB drives) is down, which left the NFS-backed
+# mosquitto-data PV unmountable and the broker unable to accept connections. New
+# local-path PVC pinned to cluster1 node storage. Old NFS PVC mosquitto-data is kept
+# (prune=false) for rollback: revert this commit and ArgoCD selfHeal re-binds it.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: mosquitto-data
+  name: mosquitto-data-local
   namespace: home-assistant
 spec:
-  storageClassName: nfs
+  storageClassName: local-path
   accessModes: ["ReadWriteOnce"]
   resources:
     requests:
@@ -49,6 +53,9 @@ spec:
       labels:
         app: mosquitto
     spec:
+      # 2026-11-28: keep broker off cluster4 while its NFS/USB rig is down.
+      nodeSelector:
+        kubernetes.io/hostname: cluster1
       initContainers:
         - name: hash-passwords
           image: eclipse-mosquitto:2.0.20
@@ -79,7 +86,7 @@ spec:
         - name: config
           configMap: {name: mosquitto-config}
         - name: data
-          persistentVolumeClaim: {claimName: mosquitto-data}
+          persistentVolumeClaim: {claimName: mosquitto-data-local}
 ---
 apiVersion: v1
 kind: Service
