@@ -2,14 +2,19 @@
 # HA (hostNetwork, ClusterFirstWithHostNet) reaches them by service DNS name, e.g.
 # whisper.home-assistant.svc.cluster.local:10300. Settings match the restored "Botty" and
 # "Focused local assistant" pipelines. Pinned to cluster5 (8 GB node).
+# 2026-11-29: move whisper+piper model storage off cluster4 NFS (outage Nov 25-29 froze
+# this volume). local-path is RWO; both pods pin to the same node (cluster5) so sharing
+# still works via their subPaths. Old NFS PVC voice-data kept (prune=false) for rollback.
+# DATA: model caches only (piper en_US-amy-low, whisper tiny-int8) — re-downloaded
+# automatically on first start; no user data lives here.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: voice-data
+  name: voice-data-local
   namespace: home-assistant
 spec:
-  storageClassName: nfs
-  accessModes: ["ReadWriteMany"]
+  storageClassName: local-path
+  accessModes: ["ReadWriteOnce"]
   resources:
     requests:
       storage: 2Gi
@@ -36,7 +41,7 @@ spec:
             requests: {cpu: 250m, memory: 384Mi}
             limits: {memory: 1Gi}
           volumeMounts: [{name: data, mountPath: /data, subPath: whisper}]
-      volumes: [{name: data, persistentVolumeClaim: {claimName: voice-data}}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: voice-data-local}}]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -60,7 +65,7 @@ spec:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {memory: 512Mi}
           volumeMounts: [{name: data, mountPath: /data, subPath: piper}]
-      volumes: [{name: data, persistentVolumeClaim: {claimName: voice-data}}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: voice-data-local}}]
 ---
 apiVersion: apps/v1
 kind: Deployment
